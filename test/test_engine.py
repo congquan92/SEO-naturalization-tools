@@ -143,3 +143,43 @@ class TestSEOEngineProcessFile:
             brand="brand",
         )
         assert os.path.exists(output)
+
+    @patch("core.engine.genai.Client")
+    def test_process_file_daily_quota_exhausted(self, mock_client_class, sample_html_file):
+        """Should raise a friendly error when daily quota is exhausted."""
+        mock_client = MagicMock()
+        mock_client.models.generate_content.side_effect = Exception(
+            "429 RESOURCE_EXHAUSTED. Quota exceeded for metric: "
+            "generativelanguage.googleapis.com/generate_content_free_tier_requests "
+            "GenerateRequestsPerDayPerProjectPerModel-FreeTier"
+        )
+        mock_client_class.return_value = mock_client
+
+        engine = SEOEngine(api_key="fake-key")
+        with pytest.raises(RuntimeError, match="daily quota"):
+            engine.process_file(
+                file_path=sample_html_file,
+                keyword="test",
+                brand="brand",
+            )
+
+    @patch("core.engine.time.sleep")
+    @patch("core.engine.genai.Client")
+    def test_process_file_quota_retry_then_success(self, mock_client_class, mock_sleep, sample_html_file):
+        """Should retry once for temporary quota/rate-limit errors and then continue."""
+        mock_client = MagicMock()
+        first_error = Exception("429 RESOURCE_EXHAUSTED. Please retry in 1s.")
+        second_response = MagicMock()
+        second_response.text = MOCK_AI_RESPONSE
+        mock_client.models.generate_content.side_effect = [first_error, second_response]
+        mock_client_class.return_value = mock_client
+
+        engine = SEOEngine(api_key="fake-key")
+        output = engine.process_file(
+            file_path=sample_html_file,
+            keyword="test keyword",
+            brand="TestBrand",
+        )
+
+        assert os.path.exists(output)
+        mock_sleep.assert_called_once()

@@ -298,7 +298,7 @@ class DashboardPage(ctk.CTkFrame):
                 )
                 self.after(0, lambda: self._on_complete(output))
             except Exception as e:
-                self.after(0, lambda: self._on_error(str(e)))
+                self.after(0, lambda err=str(e): self._on_error(err))
 
         thread = threading.Thread(target=worker, daemon=True)
         thread.start()
